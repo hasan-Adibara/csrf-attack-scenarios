@@ -1,0 +1,28 @@
+# csrf-attack-scenarios lab -- defense-boundary fixture app, localhost only.
+# Goal: <30 min local lab where the README's replay matrix runs over real
+# HTTP against a fixture app whose routes deliberately sit on both sides of
+# the CSRF middleware. No victims, no cookies worth stealing: a fixture
+# session only. curl plays the "browser".
+#
+# Recipe: docker compose -f csrf-attack-scenarios-lab.yml up -d
+# Probes (compare responses):
+#   curl -si localhost:8040/settings/email -X POST -H "Cookie: s=fixture" -d "email=a@b"
+#     -> 403 token required  (behind the middleware)
+#   curl -si localhost:8040/api/v1/prefs -X POST -H "Cookie: s=fixture" -d "theme=dark"
+#     -> 200 : route predates the middleware (boundary found)
+#   curl -si "localhost:8040/settings/email?email=a@b" -H "Cookie: s=fixture"
+#     -> 200 : the legacy GET mutation Lax always delivers
+#   curl -si localhost:8040/api/v2/transfer -X POST -H "Cookie: s=fixture" \
+#        -H "Content-Type: text/plain" -d '{"amount":1}'
+#     -> 200 : text/plain parser tolerance beats the custom-header rule
+# Teardown: docker compose down --volumes
+
+services:
+  boundary-app:
+    image: python:3.11-slim
+    working_dir: /app
+    command: sh -c "pip install --quiet flask && python app.py"
+    volumes:
+      - ./csrf-attack-scenarios-lab-app:/app
+    ports:
+      - "8040:8040"
